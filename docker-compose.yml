@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: mini-postgres
+    environment:
+      POSTGRES_DB: appdb
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: apppass
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appuser -d appdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  data-api:
+    build:
+      context: ./data-api
+    container_name: data-api
+    environment:
+      INTERNAL_TOKEN: "my-internal-secret"
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  auth-api:
+    build:
+      context: ./auth-api
+    container_name: auth-api
+    environment:
+      POSTGRES_URL: jdbc:postgresql://postgres:5432/appdb
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: apppass
+      JWT_SECRET: "my-jwt-secret-my-jwt-secret-my-jwt-secret"
+      INTERNAL_TOKEN: "my-internal-secret"
+      DATA_API_BASE_URL: http://data-api:8081
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      data-api:
+        condition: service_started
+
+volumes:
+  pgdata:
